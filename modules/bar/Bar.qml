@@ -158,11 +158,27 @@ ColumnLayout {
 
     spacing: Tokens.spacing.medium
 
+    // NOTE(bongo): one object, so the model sees the same entry each time it's rebuilt
+    readonly property var bongoEntry: ({
+            id: "bongo",
+            enabled: true
+        })
+
     Repeater {
         id: repeater
 
         model: ScriptModel {
-            values: root.Config.bar.entries.values.filter(e => e.enabled)
+            // NOTE(bongo): the bongo cat's entry goes in above the clock unless the config lists it
+            // (the default entries are compiled into the plugin, which the patch can't reach)
+            values: {
+                const all = root.Config.bar.entries.values;
+                const shown = all.filter(e => e.enabled);
+                if (all.some(e => e.id === "bongo"))
+                    return shown;
+                const clock = shown.findIndex(e => e.id === "clock");
+                const at = clock >= 0 ? clock : shown.length;
+                return [...shown.slice(0, at), root.bongoEntry, ...shown.slice(at)];
+            }
         }
 
         DelegateChooser {
@@ -249,6 +265,17 @@ ColumnLayout {
 
                     TimerRing {
                         objectName: "taskbarTimer"
+                    }
+                }
+            }
+            DelegateChoice {
+                roleValue: "bongo"
+                delegate: EntryWrapper {
+                    // NOTE(bongo): the bongo cat while it's docked (modules/bongo)
+                    shown: Bongo.docked
+
+                    BongoChip {
+                        objectName: "taskbarBongo"
                     }
                 }
             }

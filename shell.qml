@@ -16,6 +16,7 @@ import "modules/todopopout"
 import "modules/notepadpopout"
 import "modules/lock"
 import "modules/lockeditor"
+import "modules/bongo"
 import QtQuick
 import Quickshell
 import Caelestia
@@ -86,6 +87,8 @@ ShellRoot {
     }
     // NOTE(fork): the lock screen layout editor, opened from Nexus
     LockEditor {}
+    // NOTE(bongo): the bongo cat that types along with you; see modules/bongo
+    BongoWindow {}
 
     // Daemons
     Shortcuts {}
