@@ -9,11 +9,12 @@ import qs.utils
 // floating cat and its bar entry share: key presses, the typing speed, whether the cat is docked
 // in the bar, and where it floats.
 //
-// Key presses come from `libinput debug-events`, which reads the keyboards themselves (Wayland
-// gives a client no keys but its own window's), so it needs read access to /dev/input: the user
-// in the `input` group. libinput hides which key it was unless asked with --show-keycodes, so
-// only "a key went down" ever reaches the shell. Without that access the process exits at once;
-// it's tried again every 30 s, so joining the group and logging in again is all it takes.
+// Key presses and the typing speed come from `bongo-keys` (bongo-keys/ in this repo), which reads
+// the keyboards themselves (Wayland gives a client no keys but its own window's), so it needs
+// read access to /dev/input: the user in the `input` group. It prints `k` for each key press and
+// `w <n>` when the speed in words per minute changes, and never which key it was. It works the
+// speed out properly (characters only, Backspace taking one back, shortcuts and pauses not
+// counted); see its source. If it isn't installed or stops, it's tried again every 30 s.
 Singleton {
     id: root
 
@@ -23,8 +24,6 @@ Singleton {
     signal keyPressed
     property bool available: true
     property int wpm: 0
-    property var presses: [] // timestamps (ms) of the key presses in the last minute
-    property real typingSince: 0 // when the current run of typing began (no 5 s gap)
 
     // The cat
     property bool docked: false
@@ -42,30 +41,6 @@ Singleton {
         root.x = Math.round(x);
         root.y = Math.round(y);
         root.save();
-    }
-
-    // Words per minute, a word being five key presses (the usual typing-test measure). Over the
-    // last minute, or over the time since typing began when that's shorter, so it climbs quickly
-    // instead of starting at a fifth of the real speed.
-    function updateWpm(): void {
-        const now = Date.now();
-        const recent = root.presses.filter(t => now - t < 60000);
-        root.presses = recent;
-        if (recent.length === 0) {
-            root.wpm = 0;
-            return;
-        }
-        const span = Math.max(10000, Math.min(60000, now - root.typingSince));
-        root.wpm = Math.round(recent.length / 5 * (60000 / span));
-    }
-
-    function press(): void {
-        const now = Date.now();
-        const last = root.presses.length > 0 ? root.presses[root.presses.length - 1] : 0;
-        if (now - last > 5000)
-            root.typingSince = now;
-        root.presses.push(now);
-        root.keyPressed();
     }
 
     function save(): void {
@@ -121,11 +96,13 @@ Singleton {
         id: keys
 
         running: true
-        command: ["libinput", "debug-events"]
+        command: ["bongo-keys"]
         stdout: SplitParser {
             onRead: line => {
-                if (line.includes("KEYBOARD_KEY") && line.includes("pressed"))
-                    root.press();
+                if (line === "k")
+                    root.keyPressed();
+                else if (line.startsWith("w "))
+                    root.wpm = parseInt(line.slice(2)) || 0;
             }
         }
         onRunningChanged: {
@@ -134,7 +111,8 @@ Singleton {
         }
         onExited: code => {
             root.available = false;
-            console.warn(lc, `libinput debug-events exited (${code}): is the user in the input group?`);
+            root.wpm = 0;
+            console.warn(lc, `bongo-keys exited (${code}): is it installed?`);
             retry.start();
         }
     }
@@ -144,13 +122,6 @@ Singleton {
 
         interval: 30000
         onTriggered: keys.running = true
-    }
-
-    Timer {
-        interval: 1000
-        running: true
-        repeat: true
-        onTriggered: root.updateWpm()
     }
 
     FileView {

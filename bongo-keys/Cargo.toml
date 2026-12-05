@@ -1,0 +1,13 @@
+[package]
+name = "bongo-keys"
+version = "0.1.0"
+edition = "2021"
+description = "Key presses and typing speed for Caelestia's bongo cat, without telling it which keys"
+license = "GPL-3.0-only"
+
+[dependencies]
+evdev = "0.12"
+
+[profile.release]
+strip = true
+lto = true
